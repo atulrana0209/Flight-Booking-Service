@@ -1,6 +1,21 @@
 const path = require('path');
 
+// sequelize-cli defaults to development, even with NODE_ENV=test.
+const args = process.argv.slice(2);
+const testing = process.env.NODE_ENV === 'test' ||
+  ['db:migrate:test', 'db:seed:test'].includes(process.env.npm_lifecycle_event) ||
+  args.some((arg, i) => arg === '--env=test' || (arg === '--env' && args[i + 1] === 'test'));
+
+if (testing && args.some((arg, i) => {
+  if (arg === '--env') return args[i + 1] !== 'test';
+  if (arg.startsWith('--env=')) return arg !== '--env=test';
+  return /^--(url|config)(=|$)/.test(arg);
+})) {
+  throw new Error('Test database commands cannot override the project configuration');
+}
+
 module.exports = {
+  ...(testing && { env: 'test' }),
   'config': path.resolve('src', 'config', 'config.js'),
   'models-path': path.resolve('src', 'models'),
   'seeders-path': path.resolve('src', 'seeders'),

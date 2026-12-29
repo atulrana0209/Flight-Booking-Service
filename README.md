@@ -1,6 +1,10 @@
 # Flight Booking Service
 
-A production-grade, transaction-safe, idempotent flight booking backend built with **Node.js**, **Express**, **Sequelize ORM**, and **MySQL (InnoDB)**. Designed and hardened following clean layered architecture (`Routes → Middlewares → Controllers → Services → Repositories → Models`).
+> **Local learning project.** Read the [Phase 0 audit](docs/phase-0.md) before running or sharing this service. Public signup can assign an admin role. A slow retry can create two bookings. Keep the service private.
+>
+> **Test data warning.** Jest clears all eight application tables. Use [disposable MySQL](docs/testing/isolation.md). A configured `DB_NAME` now blocks test operations.
+
+A flight booking backend built with **Node.js**, **Express**, **Sequelize ORM**, and **MySQL (InnoDB)**. Organized in layers (`Routes → Middlewares → Controllers → Services → Repositories → Models`).
 
 ---
 
@@ -12,8 +16,8 @@ graph TD
     
     subgraph Middlewares
         App --> CorrID["Correlation ID (X-Request-Id)"]
-        CorrID --> RateLimit["express-rate-limit"]
-        RateLimit --> AuthMW["JWT Authentication & RBAC"]
+        CorrID --> RateLimit["Signup and signin rate limit"]
+        CorrID --> AuthMW["JWT Authentication & RBAC"]
         AuthMW --> IdempMW["Idempotency & Crash Recovery"]
         IdempMW --> ValidatorMW["Request Input Validators"]
     end
@@ -30,47 +34,49 @@ graph TD
 
     subgraph Repositories ["Repository Layer (Data Access & Query Logic)"]
         BookingService --> BookingRepo["Booking Repository"]
-        BookingService --> FlightRepo["Flight Repository\n(SELECT ... FOR UPDATE)"]
-        IdempMW --> IdempRepo["Idempotency Repository"]
+        BookingService --> BookingModels["Flight and Booking models with row locks"]
+        IdempMW --> IdempModels["IdempotencyKey and Booking models"]
         UserService --> UserRepo["User Repository"]
     end
 
     subgraph Database ["MySQL / MariaDB (InnoDB Engine)"]
         BookingRepo --> DB[(MySQL / MariaDB)]
-        FlightRepo --> DB
-        IdempRepo --> DB
+        BookingModels --> DB
+        IdempModels --> DB
         UserRepo --> DB
     end
 ```
 
 ---
 
+See the [verified request flow and schema](docs/architecture/current.md) for route-specific behavior.
+
 ## 🚀 Key Engineering Capabilities
 
 ### 1. Hardened Transaction Safety & Concurrency
-- **Managed ACID Transactions**: All inventory deductions, booking status changes, and cancellations execute within `db.sequelize.transaction(async (t) => ...)` with automatic retry for transient deadlocks (`ER_LOCK_DEADLOCK`).
+- **Managed ACID Transactions**: Booking creation, confirmation, expiry and cancellation execute within `db.sequelize.transaction(async (t) => ...)` with automatic retry for transient deadlocks (`ER_LOCK_DEADLOCK`).
 - **Pessimistic Row-Level Locking (`SELECT ... FOR UPDATE`)**: Flight and Booking records are locked exclusively during mutation cycles.
 - **In-Transaction Availability Validation**: Remaining seats (`totalSeats`) are inspected **inside** the active lock.
-- **Stress-Tested at Scale**: Validated with **100 concurrent requests competing for 20 seats**; exactly 20 succeeded, 80 failed with 400, final inventory remained exactly 0 with zero deadlocks or negative counts.
+- **Local concurrency test**: Validated with **100 concurrent requests competing for 20 seats**; exactly 20 succeeded, 80 failed with 400, final inventory remained exactly 0 in the tested run.
 - **Atomic Rollback Guarantee**: Verified via failure injection: synthetic errors thrown between inventory deduction and booking insert trigger a complete transaction rollback, preserving original seat counts.
 
 ### 2. Persistent Idempotency & Crash Recovery
 - **Request Fingerprinting**: SHA-256 fingerprint generated from endpoint, user ID, and request body.
 - **Crash Recovery Policy**:
-  - If a transaction committed a booking but the server crashed or the network connection dropped before responding, subsequent retries discover the committed record, promote the key to `RESOLVED`, and return the cached `201 Created` body with header `X-Cache-Lookup: RECOVERED`.
+  - If a transaction committed a booking but the server crashed or the network connection dropped before responding, subsequent retries discover the committed record, promote the key to `RESOLVED`, and reconstruct a `201 Created` body from the current row with header `X-Cache-Lookup: RECOVERED`.
   - If a process crashed and rolled back leaving an orphaned `IN_PROGRESS` key without a committed booking, stale records older than threshold are reset to allow client retries to succeed.
 - **Payload Integrity**: Modifying the request payload with a reused key returns `422 Unprocessable Entity`.
-- **In-Progress Concurrency**: Simultaneous requests with the same key serialize safely, returning `409 Conflict`.
+- **In-Progress Concurrency**: A fresh in-progress request can return `409 Conflict`. A retry after five seconds can duplicate a still-running booking. The booking key index is non-unique.
 
 ### 3. Realistic Reservation Expiry Lifecycle
 - **Temporary Seat Reservations**: Bookings can be initiated as `PENDING` with an `expiresAt` deadline (holding inventory).
-- **Payment / Confirmation Endpoint**: `POST /api/v1/bookings/:id/confirm` validates the reservation deadline and atomically transitions state to `CONFIRMED`.
-- **Automatic Expiry Sweeper**: `BookingService.expireStaleReservations()` queries pending bookings past `expiresAt`, locks each row, transitions state to `EXPIRED`, and restores seats to the flight.
-- **Concurrency Protection**: Race conditions between client confirmation and the background expiry sweeper are serialized via row locks: either confirmation succeeds and the sweeper skips, or the sweeper expires and confirmation is rejected. Dual processing and double inventory restoration are impossible.
+- **Confirmation Endpoint** (no payment processing): `POST /api/v1/bookings/:id/confirm` validates the reservation deadline and atomically transitions state to `CONFIRMED`.
+- **Admin-triggered expiry sweep** (no scheduler): `BookingService.expireStaleReservations()` queries pending bookings past `expiresAt`, locks each row, transitions state to `EXPIRED`, and restores seats to the flight.
+- **Concurrency Protection**: Race conditions between client confirmation and the admin-triggered expiry sweep are serialized via row locks: either confirmation succeeds and the sweeper skips, or the sweeper expires and confirmation is rejected. The suite exercises this race in a single process.
 
 ### 4. Operational Observability & Reliability
-- **Correlation IDs**: `X-Request-Id` generated or propagated across all HTTP requests and structured log entries.
-- **Sensitive Data Redaction**: Automatic masking of `password`, `token`, and `authorization` in logs.
+- **Correlation IDs**: `X-Request-Id` generated or propagated for requests that reach the correlation middleware.
+- **Sensitive Data Redaction**: Winston masks selected structured fields. URLs and free text can still contain private data.
 - **Split Health Checks**:
   - `GET /health/live`: Fast process liveness check.
   - `GET /health/ready`: Deep readiness probe checking database connectivity and connection pool metrics (`size`, `available`, `using`, `waiting`).
@@ -81,7 +87,9 @@ graph TD
 
 ## 📊 Empirical Benchmarks & Query Optimization
 
-Tested against a realistic dataset consisting of **1,000 scheduled flights**, **20 airports**, **20 cities**, and **10 aircraft**.
+Historical measurements below used a synthetic dataset consisting of **1,000 scheduled flights**, **20 airports**, **20 cities**, and **10 aircraft**.
+
+See the [Phase 0 benchmark](docs/benchmarks/baseline.md) for current results. The original script mislabels percentiles and does not establish the HTTP error rate.
 
 ### 1. Autocannon Load Test Results (50 Concurrent Connections, 10s Duration)
 
@@ -92,7 +100,7 @@ Tested against a realistic dataset consisting of **1,000 scheduled flights**, **
 | **Error / Timeout Rate** | **0.00% (0 errors)** | **0.00% (0 errors)** |
 | **Latency (p50)** | **87 ms** | **14 ms** |
 | **Latency (p90)** | **98 ms** | **17 ms** |
-| **Latency (p95)** | **110 ms** | **17 ms** |
+| **Original p95 label (unverified)** | **110 ms** | **17 ms** |
 | **Latency (p99)** | **142 ms** | **20 ms** |
 
 ### 2. MySQL `EXPLAIN` Query Plan Analysis
@@ -107,20 +115,25 @@ WHERE f.departureAirportId = 'DEL'
   AND f.price BETWEEN 2000 AND 10000;
 ```
 
-**Optimization Outcome**:
+**Historical comparison (before-index baseline unverified)**
 - **Before Indexing**: Table scan `type: ALL` scanning all **1,000 rows**.
 - **After Indexing**: Composite index `idx_flights_route (departureAirportId, arrivalAirportId)` selected with `type: ref`.
-- **Rows Examined**: Reduced from 1,000 to **50 rows** (a **95% reduction** in examined rows).
+- **Phase 0** confirmed an estimate of 50 rows. EXPLAIN alone cannot establish a measured reduction.
 
 ---
 
-## 🧪 Automated Test Suite (44 Passing Tests)
+## 🧪 Automated tests
 
-All tests execute against a real disposable MySQL/MariaDB database (`flights_test`) with real transactions and row locking.
+From a clean checkout with Node.js, npm, Docker, Bash and OpenSSL, leave `DB_NAME` unset in both the shell and local .env. Run the same commands as CI.
 
 ```bash
-npm test
+npm ci
+npm run test:isolated
 ```
+
+The runner starts a disposable MySQL 8 server, migrates and seeds it, runs Jest serially and stops the container. Phase 1A passed the original 44 tests and 23 database safety checks. See [manual settings, failure behavior and evidence](docs/testing/isolation.md).
+
+### Historical Phase 0 output (44 tests)
 
 ```text
 PASS tests/hardened-concurrency.test.js
@@ -168,31 +181,23 @@ Time:        8.882 s
 ## ⚙️ Setup & Execution
 
 ### Local Environment Setup
+Use an explicitly configured, empty local development schema and disposable credentials. Run base seeds once. Keep tests and benchmarks on separate disposable databases.
+
 ```bash
 # 1. Install dependencies
-npm install
+npm ci
 
 # 2. Run migrations
 npm run db:migrate
-npm run db:migrate:test
 
 # 3. Seed deterministic base data
 npm run db:seed
-
-# 4. (Optional) Seed realistic 1,000 flight dataset for benchmarks
-npm run seed:realistic
-
-# 5. Run MySQL EXPLAIN analysis
-npm run explain
-
-# 6. Run load benchmark
-npm run benchmark
-
-# 7. Run full automated test suite
-npm test
 ```
 
+See [isolated tests](docs/testing/isolation.md) and [benchmark setup](docs/benchmarks/baseline.md) for the remaining commands.
+
 ### Docker Compose
+The current configuration publishes ports, includes fixed development credentials and reruns non-repeatable seeds. A full image build was blocked in the audit. Use only on an isolated machine with fresh disposable data.
 ```bash
 docker compose up -d --build
 ```
@@ -208,8 +213,8 @@ docker compose up -d --build
 | `GET` | `/api/v1/auth/me` | Authenticated | Get current user profile |
 | `GET` | `/api/v1/flights` | Public | Search flights with filters (`trips`, `price`, `page`, `limit`) |
 | `POST` | `/api/v1/flights` | Admin | Create scheduled flight |
-| `POST` | `/api/v1/bookings` | Customer | Create booking (`Idempotency-Key` header supported) |
-| `POST` | `/api/v1/bookings/:id/confirm` | Customer/Admin | Confirm pending reservation before expiry |
+| `POST` | `/api/v1/bookings` | Authenticated | Create booking (`Idempotency-Key` header supported) |
+| `POST` | `/api/v1/bookings/:id/confirm` | Owner/Admin | Confirm pending reservation before expiry |
 | `POST` | `/api/v1/bookings/:id/cancel` | Owner/Admin | Cancel booking and restore inventory |
 | `POST` | `/api/v1/bookings/sweep-expired` | Admin | Sweeper to expire timed-out reservations |
 | `GET` | `/health/live` | Public | Liveness probe |

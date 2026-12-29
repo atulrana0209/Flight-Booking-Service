@@ -1,5 +1,6 @@
 const dotenv = require('dotenv');
 dotenv.config();
+const { testDatabaseConfig, verifyTestConnection } = require('./test-database');
 
 const baseConfig = {
   username: process.env.DB_USER || 'flight_admin',
@@ -32,9 +33,13 @@ module.exports = {
     ...baseConfig,
     database: process.env.DB_NAME || 'flights_dev',
   },
-  test: {
-    ...baseConfig,
-    database: process.env.DB_TEST_NAME || 'flights_test',
+  // Resolve lazily so development and production need no test credentials.
+  get test() {
+    return {
+      ...baseConfig,
+      ...testDatabaseConfig(),
+      hooks: { afterConnect: verifyTestConnection }
+    };
   },
   production: {
     ...baseConfig,

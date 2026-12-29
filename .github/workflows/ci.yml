@@ -10,16 +10,6 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
-    services:
-      mysql:
-        image: mysql:8.0
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: flights_test
-        ports:
-          - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
-
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -33,26 +23,5 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Database Migrations
-        env:
-          NODE_ENV: test
-          DB_HOST: 127.0.0.1
-          DB_PORT: 3306
-          DB_USER: root
-          DB_PASSWORD: root
-          DB_NAME: flights_test
-          DB_TEST_NAME: flights_test
-          JWT_SECRET: ci_test_jwt_secret_key_minimum_32_characters
-        run: npm run db:migrate:test
-
-      - name: Execute Automated Tests
-        env:
-          NODE_ENV: test
-          DB_HOST: 127.0.0.1
-          DB_PORT: 3306
-          DB_USER: root
-          DB_PASSWORD: root
-          DB_NAME: flights_test
-          DB_TEST_NAME: flights_test
-          JWT_SECRET: ci_test_jwt_secret_key_minimum_32_characters
-        run: npm test
+      - name: Run migrations, seeds and tests on disposable MySQL
+        run: npm run test:isolated
