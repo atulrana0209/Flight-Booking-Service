@@ -1,11 +1,11 @@
 # Dependency-aware roadmap
 
-Phase 0 is the only authorized phase. This is a proposal for review. The critical findings in [the audit](docs/phase-0.md) take priority over infrastructure. Each row is a separate stopping point. Retain the routes, managed transactions, owner checks, readiness probes and real MySQL tests where they work.
+Phase 0 was approved. Phase 1A is implemented and awaits review. Later phases are proposals only. The critical findings in [the audit](docs/phase-0.md) take priority over infrastructure. Each row is a separate stopping point. Retain the routes, managed transactions, owner checks, readiness probes and real MySQL tests where they work.
 
 | Phase | Depends on | Smallest useful change and evidence required |
 |---|---|---|
 | 0 · Audit | Baseline a64e087 | [Results](docs/testing/baseline.md), [measurements](docs/benchmarks/baseline.md) and documented defects. Complete. |
-| 1A · Test isolation | 0 | Make test ORM and CLI agree. Reject ambiguous targets before any cleanup. Test wrong database selection without touching real data. Run the suite on a fresh, limited MySQL account. |
+| 1A · Test isolation | 0 | [Verified](docs/testing/isolation.md) shared ORM and CLI selection, connection checks, transactional cleanup and tests with disposable MySQL. Stop for review. |
 | 1B · Public signup | 1A | Assign customer server-side. Keep admin fixture provisioning separate. Test stored role, profile and denied admin operations. Review existing admin provisioning. |
 | 1C · Runtime foundation | 1B | Triage runtime advisories, move CI and image together to a supported Node LTS, test lockfile changes in small batches. Remove embedded defaults, isolate seed credentials, fix repeat startup. Check migrations twice and Compose restart. |
 | 1D · API contract | 1C | Validate types, bounded search inputs, sort fields, dates and IDs. Standardize safe errors, request IDs and logging. Document actual routes in OpenAPI. Check malformed requests, readiness failure and shutdown under load. |

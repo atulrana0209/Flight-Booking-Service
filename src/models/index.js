@@ -5,32 +5,10 @@ const path = require('path');
 const Sequelize = require('sequelize');
 const process = require('process');
 const basename = path.basename(__filename);
+const configurations = require('../config/config');
 const env = process.env.NODE_ENV || 'development';
-let config;
-try {
-  config = require(__dirname + '/../config/config.js')[env];
-} catch (e) {
-  config = require(__dirname + '/../config/config.json')[env];
-}
+const sequelize = new Sequelize(configurations[env]);
 const db = {};
-
-let sequelize;
-if (config.use_env_variable) {
-  sequelize = new Sequelize(process.env[config.use_env_variable], config);
-} else {
-  const database = process.env.DB_NAME || config.database;
-  const username = process.env.DB_USER || config.username;
-  const password = process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : config.password;
-  const host = process.env.DB_HOST || config.host;
-  const port = process.env.DB_PORT || config.port || 3306;
-  const dialect = config.dialect || 'mysql';
-  sequelize = new Sequelize(database, username, password, {
-    ...config,
-    host,
-    port,
-    dialect,
-  });
-}
 
 fs
   .readdirSync(__dirname)

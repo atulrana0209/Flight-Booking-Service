@@ -1,5 +1,7 @@
 # Isolated baseline at a64e087
 
+> Historical only. The commands below target the Phase 0 export. For the current checkout follow [Phase 1A isolation](isolation.md).
+
 **The suite deletes rows from all eight application tables.** Setting NODE_ENV=test alone is unsafe. A local .env can override the ORM target through DB_NAME. The CLI can then migrate a different schema. Use an empty disposable MySQL container, a fresh random credential and a clean source export. Never point these commands at an existing database.
 
 ## Reproduce the suite
@@ -35,7 +37,7 @@ Requires Bash, Git, Docker, OpenSSL, Node 20.20.2 and npm 10.9.11 for historical
 )
 ```
 
-Use a fresh export of the **candidate commit** instead of a64e087 when verifying later changes. For uncommitted changes copy the intended source separately without .env, installed modules, logs or credentials. The export above always tests the historical baseline.
+The export above always tests the historical baseline. Current code rejects these shared settings.
 
 ## What ran
 

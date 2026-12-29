@@ -2,7 +2,7 @@
 
 > **Local learning project.** Read the [Phase 0 audit](docs/phase-0.md) before running or sharing this service. Public signup can assign an admin role. A slow retry can create two bookings. Keep the service private.
 >
-> **Test data warning.** Jest clears application tables. Even in test mode, DB_NAME can point to a development schema. Use the [disposable MySQL recipe](docs/testing/baseline.md) before running tests.
+> **Test data warning.** Jest clears all eight application tables. Use [disposable MySQL](docs/testing/isolation.md). A configured `DB_NAME` now blocks test operations.
 
 A flight booking backend built with **Node.js**, **Express**, **Sequelize ORM**, and **MySQL (InnoDB)**. Organized in layers (`Routes → Middlewares → Controllers → Services → Repositories → Models`).
 
@@ -122,9 +122,18 @@ WHERE f.departureAirportId = 'DEL'
 
 ---
 
-## 🧪 Automated Test Suite (44 Passing Tests)
+## 🧪 Automated tests
 
-The suite requires a real MySQL database. It does not provision or verify isolation. Follow [the safe baseline steps](docs/testing/baseline.md). Historical output follows.
+From a clean checkout with Node.js, npm, Docker, Bash and OpenSSL, leave `DB_NAME` unset in both the shell and local .env. Run the same commands as CI.
+
+```bash
+npm ci
+npm run test:isolated
+```
+
+The runner starts a disposable MySQL 8 server, migrates and seeds it, runs Jest serially and stops the container. Phase 1A passed the original 44 tests and 23 database safety checks. See [manual settings, failure behavior and evidence](docs/testing/isolation.md).
+
+### Historical Phase 0 output (44 tests)
 
 ```text
 PASS tests/hardened-concurrency.test.js
@@ -185,7 +194,7 @@ npm run db:migrate
 npm run db:seed
 ```
 
-See [isolated tests](docs/testing/baseline.md) and [benchmark setup](docs/benchmarks/baseline.md) for the remaining commands.
+See [isolated tests](docs/testing/isolation.md) and [benchmark setup](docs/benchmarks/baseline.md) for the remaining commands.
 
 ### Docker Compose
 The current configuration publishes ports, includes fixed development credentials and reruns non-repeatable seeds. A full image build was blocked in the audit. Use only on an isolated machine with fresh disposable data.

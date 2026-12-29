@@ -1,21 +1,25 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../../src/models');
+const { assertTestTarget, verifyTestDatabase } = require('../../src/config/test-database');
 const { ServerConfig } = require('../../src/config');
 const { Enums } = require('../../src/utils/common');
 
 async function cleanDatabase() {
-  await db.IdempotencyKey.destroy({ where: {}, truncate: false });
-  await db.Booking.destroy({ where: {}, truncate: false });
-  await db.Seat.destroy({ where: {}, truncate: false });
-  await db.Flight.destroy({ where: {}, truncate: false });
-  await db.Airport.destroy({ where: {}, truncate: false });
-  await db.City.destroy({ where: {}, truncate: false });
-  await db.Airplane.destroy({ where: {}, truncate: false });
-  await db.User.destroy({ where: {}, truncate: false });
+  assertTestTarget(db.sequelize);
+  await db.sequelize.transaction(async transaction => {
+    // Pin verification and every delete to one physical connection.
+    await verifyTestDatabase(db.sequelize, transaction);
+    const tables = [db.IdempotencyKey, db.Booking, db.Seat, db.Flight,
+      db.Airport, db.City, db.Airplane, db.User];
+    for (const table of tables) {
+      await table.destroy({ where: {}, transaction });
+    }
+  });
 }
 
 async function createTestUser({ name = 'Test User', email = 'test@example.com', password = 'password123', role = Enums.USER_ROLES.CUSTOMER } = {}) {
+  assertTestTarget(db.sequelize);
   const user = await db.User.create({
     name,
     email,
@@ -35,6 +39,7 @@ async function createTestUser({ name = 'Test User', email = 'test@example.com', 
 }
 
 async function createTestFlight({ flightNumber = 'AI-202', totalSeats = 10, price = 5000 } = {}) {
+  assertTestTarget(db.sequelize);
   const airplane = await db.Airplane.create({
     modelNumber: 'Boeing737',
     capacity: 180
