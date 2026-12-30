@@ -11,7 +11,7 @@ module.exports = (sequelize, DataTypes) => {
       this.hasMany(models.Booking, {
         foreignKey: 'userId',
         as: 'bookings',
-        onDelete: 'CASCADE'
+        onDelete: 'RESTRICT'
       });
       this.hasMany(models.IdempotencyKey, {
         foreignKey: 'userId',

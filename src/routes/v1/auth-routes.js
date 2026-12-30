@@ -5,7 +5,6 @@ const { AuthMiddlewares } = require('../../middlewares');
 
 const router = express.Router();
 
-// /api/v1/auth/signup POST
 router.post(
     '/signup',
     AuthMiddlewares.authLimiter,
@@ -13,7 +12,6 @@ router.post(
     AuthController.signup
 );
 
-// /api/v1/auth/signin POST
 router.post(
     '/signin',
     AuthMiddlewares.authLimiter,
@@ -21,7 +19,6 @@ router.post(
     AuthController.signin
 );
 
-// /api/v1/auth/me GET
 router.get(
     '/me',
     AuthMiddlewares.authenticate,

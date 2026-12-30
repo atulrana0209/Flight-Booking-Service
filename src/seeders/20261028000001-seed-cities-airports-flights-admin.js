@@ -5,28 +5,18 @@ const { Enums } = require('../utils/common');
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
-    const adminPassword = await bcrypt.hash('Admin@123', 10);
-    const customerPassword = await bcrypt.hash('Customer@123', 10);
-
-    // Seed Users
-    await queryInterface.bulkInsert('Users', [
-      {
-        name: 'System Admin',
-        email: 'admin@flights.com',
-        password: adminPassword,
-        role: Enums.USER_ROLES.ADMIN,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      },
-      {
-        name: 'Jane Customer',
-        email: 'customer@flights.com',
-        password: customerPassword,
-        role: Enums.USER_ROLES.CUSTOMER,
-        createdAt: new Date(),
-        updatedAt: new Date()
+    // Optional local administrator. Never elevate an existing account.
+    if (process.env.SEED_ADMIN_PASSWORD && process.env.NODE_ENV !== 'production') {
+      const password = process.env.SEED_ADMIN_PASSWORD;
+      if (Buffer.byteLength(password) < 12 || Buffer.byteLength(password) > 72) {
+        throw new Error('SEED_ADMIN_PASSWORD must contain 12 to 72 bytes');
       }
-    ], {});
+      await queryInterface.bulkInsert('Users', [{
+        name: 'System Admin', email: 'admin@flights.com',
+        password: await bcrypt.hash(password, 10), role: Enums.USER_ROLES.ADMIN,
+        createdAt: new Date(), updatedAt: new Date()
+      }]);
+    }
 
     // Seed Cities
     await queryInterface.bulkInsert('Cities', [
@@ -96,6 +86,7 @@ module.exports = {
         price: 4500,
         boardingGate: '12A',
         totalSeats: 150,
+        seatCapacity: 150,
         createdAt: new Date(),
         updatedAt: new Date()
       },
@@ -109,16 +100,14 @@ module.exports = {
         price: 3200,
         boardingGate: '4B',
         totalSeats: 180,
+        seatCapacity: 180,
         createdAt: new Date(),
         updatedAt: new Date()
       }
     ], {});
   },
 
-  async down(queryInterface, Sequelize) {
-    await queryInterface.bulkDelete('Flights', null, {});
-    await queryInterface.bulkDelete('Airports', null, {});
-    await queryInterface.bulkDelete('Cities', null, {});
-    await queryInterface.bulkDelete('Users', null, {});
+  async down() {
+    throw new Error('Automatic deletion of shared demo records is disabled');
   }
 };

@@ -1,14 +1,16 @@
 const { StatusCodes } = require('http-status-codes');
 const { UserService } = require('../services');
+const { Enums } = require('../utils/common');
+const AppError = require('../utils/errors/app-error');
 
-async function signup(req, res) {
+async function signup(req, res, next) {
     try {
-        const response = await UserService.signup({
-            name: req.body.name,
-            email: req.body.email,
-            password: req.body.password,
-            role: req.body.role
-        });
+        const { name, email, password, role } = req.body;
+        if (role !== undefined && role !== Enums.USER_ROLES.CUSTOMER) {
+            throw new AppError('Public signup only supports the customer role', StatusCodes.BAD_REQUEST);
+        }
+
+        const response = await UserService.signup({ name, email, password });
 
         return res.status(StatusCodes.CREATED).json({
             success: true,
@@ -17,16 +19,11 @@ async function signup(req, res) {
             error: {}
         });
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while signing up',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
-async function signin(req, res) {
+async function signin(req, res, next) {
     try {
         const response = await UserService.signin({
             email: req.body.email,
@@ -40,16 +37,11 @@ async function signin(req, res) {
             error: {}
         });
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while authenticating',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
-async function me(req, res) {
+async function me(req, res, next) {
     return res.status(StatusCodes.OK).json({
         success: true,
         message: 'Successfully fetched current user',

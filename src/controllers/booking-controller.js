@@ -1,34 +1,27 @@
 const { StatusCodes } = require('http-status-codes');
 const { BookingService } = require('../services');
 
-async function createBooking(req, res) {
+async function createBooking(req, res, next) {
     try {
-        const booking = await BookingService.createBooking({
+        const result = await BookingService.createBooking({
             flightId: req.body.flightId,
             userId: req.user.id,
             noOfSeats: req.body.noOfSeats,
-            idempotencyKey: req.headers['idempotency-key'] || null,
+            idempotency: req.idempotency,
             status: req.body.status,
+            passengers: req.body.passengers,
+            paymentRequired: req.body.paymentRequired,
             holdDurationMinutes: req.body.holdDurationMinutes
         });
 
-        return res.status(StatusCodes.CREATED).json({
-            success: true,
-            message: 'Successfully booked the flight',
-            data: booking,
-            error: {}
-        });
+        if (result.lookup) res.setHeader('X-Cache-Lookup', result.lookup);
+        return res.status(result.statusCode).json(result.body);
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while booking',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
-async function confirmBooking(req, res) {
+async function confirmBooking(req, res, next) {
     try {
         const booking = await BookingService.confirmBooking({
             bookingId: req.params.id,
@@ -43,16 +36,11 @@ async function confirmBooking(req, res) {
             error: {}
         });
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while confirming the booking',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
-async function cancelBooking(req, res) {
+async function cancelBooking(req, res, next) {
     try {
         const booking = await BookingService.cancelBooking({
             bookingId: req.params.id,
@@ -67,16 +55,11 @@ async function cancelBooking(req, res) {
             error: {}
         });
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while cancelling the booking',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
-async function expireStaleReservations(req, res) {
+async function expireStaleReservations(req, res, next) {
     try {
         const result = await BookingService.expireStaleReservations();
         return res.status(StatusCodes.OK).json({
@@ -86,18 +69,13 @@ async function expireStaleReservations(req, res) {
             error: {}
         });
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while expiring reservations',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
-async function getBooking(req, res) {
+async function getBooking(req, res, next) {
     try {
-        const booking = await BookingService.getBooking(req.params.id, req.user.id, req.user.role);
+        const booking = await BookingService.getBooking(req.params.pnr ?? req.params.id, req.user.id, req.user.role, !!req.params.pnr);
 
         return res.status(StatusCodes.OK).json({
             success: true,
@@ -106,16 +84,19 @@ async function getBooking(req, res) {
             error: {}
         });
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while fetching the booking',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
-async function getAllBookings(req, res) {
+async function ticket(req, res, next) {
+    try {
+        const booking = await BookingService.getBooking(req.params.id, req.user.id, req.user.role);
+        const pdf = await require('../services/ticket')(booking);
+        res.attachment('ticket-' + booking.pnr + '.pdf').send(pdf);
+    } catch (error) { next(error); }
+}
+
+async function getAllBookings(req, res, next) {
     try {
         const bookings = await BookingService.getAllBookings(req.user.id, req.user.role, req.query);
 
@@ -126,16 +107,12 @@ async function getAllBookings(req, res) {
             error: {}
         });
     } catch (error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while fetching bookings',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+        return next(error);
     }
 }
 
 module.exports = {
+    ticket,
     createBooking,
     confirmBooking,
     cancelBooking,

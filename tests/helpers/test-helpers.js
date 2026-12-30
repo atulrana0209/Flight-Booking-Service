@@ -1,4 +1,3 @@
-const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../../src/models');
 const { assertTestTarget, verifyTestDatabase } = require('../../src/config/test-database');
@@ -10,12 +9,14 @@ async function cleanDatabase() {
   await db.sequelize.transaction(async transaction => {
     // Pin verification and every delete to one physical connection.
     await verifyTestDatabase(db.sequelize, transaction);
-    const tables = [db.IdempotencyKey, db.Booking, db.Seat, db.Flight,
+    const tables = [db.RejectedEvent, db.Notification, db.OutboxEvent, db.Payment, db.IdempotencyKey, db.Booking, db.Seat, db.Flight,
       db.Airport, db.City, db.Airplane, db.User];
     for (const table of tables) {
       await table.destroy({ where: {}, transaction });
     }
   });
+  // Direct fixture deletes bypass the flight service's cache invalidation.
+  await require('../../src/services/search-cache').invalidate();
 }
 
 async function createTestUser({ name = 'Test User', email = 'test@example.com', password = 'password123', role = Enums.USER_ROLES.CUSTOMER } = {}) {

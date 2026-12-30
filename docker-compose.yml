@@ -1,46 +1,114 @@
 services:
   mysql:
     image: mysql:8.0
-    container_name: flights-mysql
-    restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root_password
-      MYSQL_DATABASE: flights_dev
-      MYSQL_USER: flight_user
-      MYSQL_PASSWORD: flight_password
-    ports:
-      - "3306:3306"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?required}
+      MYSQL_DATABASE: ${DB_NAME:-flights_dev}
+      MYSQL_USER: ${DB_USER:-flight_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?required}
     volumes:
       - mysql_data:/var/lib/mysql
+      - mysql_public:/public
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "flight_user", "-pflight_password"]
+      test:
+        - CMD-SHELL
+        - >-
+          mysqladmin ping -h 127.0.0.1 --silent &&
+          cp /var/lib/mysql/public_key.pem /public/key.tmp &&
+          mv /public/key.tmp /public/mysql.pem
       interval: 5s
       timeout: 5s
-      retries: 10
-      start_period: 15s
-
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: flights-api
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 128mb --maxmemory-policy noeviction --save ""
+  kafka:
+    image: apache/kafka:4.1.1
     environment:
-      PORT: 3000
-      NODE_ENV: development
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_USER: flight_user
-      DB_PASSWORD: flight_password
-      DB_NAME: flights_dev
-      JWT_SECRET: super_secret_jwt_key_for_flight_booking_service
-      JWT_EXPIRY: 1d
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+  init:
+    image: ${APP_IMAGE:-flight-booking:local}
+    build: .
+    volumes:
+      - mysql_public:/public:ro
+    environment:
+      <<: &database
+        NODE_ENV: development
+        DB_HOST: mysql
+        DB_SERVER_KEY_FILE: /public/mysql.pem
+        DB_USER: ${DB_USER:-flight_user}
+        DB_PASSWORD: ${DB_PASSWORD:?required}
+        DB_NAME: ${DB_NAME:-flights_dev}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
     depends_on:
       mysql:
         condition: service_healthy
-    command: sh -c "npx sequelize-cli db:migrate && npx sequelize-cli db:seed:all && npm start"
-
+    command: sh -c "npm run db:migrate && npm run db:seed"
+    healthcheck:
+      disable: true
+  api: &application
+    image: ${APP_IMAGE:-flight-booking:local}
+    volumes:
+      - mysql_public:/public:ro
+    environment: &runtime
+      <<: *database
+      INSTANCE_ID: api
+      BEHIND_NGINX: "true"
+      PAYMENT_MODE: ${PAYMENT_MODE:-required}
+      JWT_SECRET: ${JWT_SECRET:?required}
+      MOCK_WEBHOOK_SECRET: ${MOCK_WEBHOOK_SECRET:?required}
+      KAFKA_BROKER: kafka:9092
+      KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-flight-notifications-v1}
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SWEEP_INTERVAL_MS: ${SWEEP_INTERVAL_MS:-30000}
+      SWEEP_BATCH_SIZE: ${SWEEP_BATCH_SIZE:-100}
+      MAX_HOLD_MINUTES: ${MAX_HOLD_MINUTES:-30}
+      AUTH_LIMIT: ${AUTH_LIMIT:-100}
+      PUBLIC_LIMIT: ${PUBLIC_LIMIT:-300}
+      SEARCH_CACHE_ENABLED: ${SEARCH_CACHE_ENABLED:-true}
+      SEARCH_TTL_SECONDS: ${SEARCH_TTL_SECONDS:-30}
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+    stop_grace_period: 35s
+  api2:
+    <<: *application
+    environment:
+      <<: *runtime
+      INSTANCE_ID: api2
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      api2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-q", "--spider", "http://127.0.0.1:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
 volumes:
   mysql_data:
+  mysql_public:
+  kafka_data:

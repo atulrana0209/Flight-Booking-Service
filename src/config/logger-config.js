@@ -1,7 +1,7 @@
 const { createLogger, format, transports } = require('winston');
 const { combine, timestamp, printf, json } = format;
 
-const SENSITIVE_KEYS = ['password', 'token', 'authorization', 'secret', 'creditcard'];
+const sensitive = /password|token|authorization|secret|creditcard|passengers|pnr|email|signature|cookie|api[-_]?key|redis_url/i;
 
 function redactSensitiveData(obj) {
     if (!obj || typeof obj !== 'object') return obj;
@@ -9,7 +9,7 @@ function redactSensitiveData(obj) {
 
     const copy = { ...obj };
     for (const key of Object.keys(copy)) {
-        if (SENSITIVE_KEYS.includes(key.toLowerCase())) {
+        if (sensitive.test(key)) {
             copy[key] = '[REDACTED]';
         } else if (typeof copy[key] === 'object' && copy[key] !== null) {
             copy[key] = redactSensitiveData(copy[key]);
@@ -39,7 +39,6 @@ const logger = createLogger({
         new transports.Console({
             silent: process.env.NODE_ENV === 'test'
         }),
-        new transports.File({ filename: 'combined.log', silent: process.env.NODE_ENV === 'test' })
     ],
 });
 

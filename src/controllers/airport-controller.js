@@ -1,13 +1,9 @@
 const { StatusCodes } = require('http-status-codes');
 
 const { AirportService } = require('../services');
-const { SuccessResponse, ErrorResponse } = require('../utils/common');
+const { SuccessResponse } = require('../utils/common');
 
-/**
- * POST : /airports 
- * req-body {name: 'IGI', cityId: 5, code: 'DEL'}
- */
-async function createAirport(req, res) {
+async function createAirport(req, res, next) {
     try {
         const airport = await AirportService.createAirport({
             name: req.body.name,
@@ -15,73 +11,36 @@ async function createAirport(req, res) {
             address: req.body.address,
             cityId: req.body.cityId
         });
-        SuccessResponse.data = airport;
-        return res
-                .status(StatusCodes.CREATED)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        return res.status(StatusCodes.CREATED).json(SuccessResponse.format(airport));
+    } catch (error) {
+        return next(error);
     }
 }
 
-
-/**
- * POST : /airports
- * req-body {}
- */
-async function getAirports(req, res) {
+async function getAirports(req, res, next) {
     try {
         const airports = await AirportService.getAirports();
-        SuccessResponse.data = airports;
-        return res
-                .status(StatusCodes.OK)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        return res.status(StatusCodes.OK).json(SuccessResponse.format(airports));
+    } catch (error) {
+        return next(error);
     }
 }
 
-/**
- * POST : /airports/:id 
- * req-body {}
- */
-async function getAirport(req, res) {
+async function getAirport(req, res, next) {
     try {
-        const airports = await AirportService.getAirport(req.params.id);
-        SuccessResponse.data = airports;
-        return res
-                .status(StatusCodes.OK)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        const airport = await AirportService.getAirport(req.params.id);
+        return res.status(StatusCodes.OK).json(SuccessResponse.format(airport));
+    } catch (error) {
+        return next(error);
     }
 }
 
-/**
- * DELETE : /airports/:id
- * req-body {}
- */
-async function destroyAirport(req, res) {
+async function destroyAirport(req, res, next) {
     try {
         const response = await AirportService.destroyAirport(req.params.id);
-        SuccessResponse.data = response;
-        return res
-                .status(StatusCodes.OK)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        return res.status(StatusCodes.OK).json(SuccessResponse.format(response));
+    } catch (error) {
+        return next(error);
     }
 }
 

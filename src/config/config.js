@@ -3,9 +3,12 @@ dotenv.config();
 const { testDatabaseConfig, verifyTestConnection } = require('./test-database');
 
 const baseConfig = {
-  username: process.env.DB_USER || 'flight_admin',
-  password: process.env.DB_PASSWORD !== undefined ? process.env.DB_PASSWORD : 'flight_admin_pass',
-  host: process.env.DB_HOST || '172.17.113.175',
+  dialectOptions: process.env.NODE_ENV !== 'test' && process.env.DB_SERVER_KEY_FILE
+    ? { serverPublicKey: require('node:fs').readFileSync(process.env.DB_SERVER_KEY_FILE, 'utf8') }
+    : {},
+  username: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  host: process.env.DB_HOST || '127.0.0.1',
   port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 3306,
   dialect: 'mysql',
   logging: false,
@@ -15,6 +18,7 @@ const baseConfig = {
     acquire: 30000,
     idle: 10000
   },
+  seederStorage: 'sequelize',
   retry: {
     max: 3,
     match: [
@@ -38,6 +42,7 @@ module.exports = {
     return {
       ...baseConfig,
       ...testDatabaseConfig(),
+      dialectOptions: process.env.DB_TEST_SERVER_KEY ? { serverPublicKey: process.env.DB_TEST_SERVER_KEY } : {},
       hooks: { afterConnect: verifyTestConnection }
     };
   },

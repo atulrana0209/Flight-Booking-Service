@@ -1,4 +1,5 @@
 'use strict';
+const { randomBytes } = require('node:crypto');
 const { Model } = require('sequelize');
 
 const { Enums } = require('../utils/common');
@@ -6,7 +7,12 @@ const { PENDING, CONFIRMED, CANCELLED, FAILED, EXPIRED } = Enums.BOOKING_STATUS;
 
 module.exports = (sequelize, DataTypes) => {
   class Booking extends Model {
+    static generatePnr() {
+      return randomBytes(6).toString('hex').toUpperCase();
+    }
+
     static associate(models) {
+      this.hasOne(models.Payment, { foreignKey: 'bookingId', as: 'payment' });
       this.belongsTo(models.Flight, {
         foreignKey: 'flightId',
         as: 'flightDetail'
@@ -19,6 +25,8 @@ module.exports = (sequelize, DataTypes) => {
   }
 
   Booking.init({
+    pnr: { type: DataTypes.STRING(12), allowNull: false, defaultValue: () => Booking.generatePnr() },
+    passengers: DataTypes.JSON,
     flightId: {
       type: DataTypes.INTEGER,
       allowNull: false
@@ -47,6 +55,7 @@ module.exports = (sequelize, DataTypes) => {
         min: { args: [0], msg: 'Total cost cannot be negative' }
       }
     },
+    paymentRequired: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     idempotencyKey: {
       type: DataTypes.STRING(255),
       allowNull: true
@@ -57,6 +66,7 @@ module.exports = (sequelize, DataTypes) => {
     }
   }, {
     sequelize,
+    indexes: [{ name: 'uq_bookings_user_key', unique: true, fields: ['userId', 'idempotencyKey'] }],
     modelName: 'Booking',
   });
 

@@ -16,6 +16,7 @@ router.use('/cities', cityRoutes);
 router.use('/airports', airportRoutes);
 router.use('/flights', flightRoutes);
 router.use('/auth', authRoutes);
+router.use(require('./payment-routes'));
 router.use('/bookings', bookingRoutes);
 
 router.get('/info', InfoController.info);

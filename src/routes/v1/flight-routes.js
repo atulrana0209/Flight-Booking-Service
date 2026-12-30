@@ -6,7 +6,6 @@ const { Enums } = require('../../utils/common');
 
 const router = express.Router();
 
-// /api/v1/flights POST (Admin only)
 router.post(
     '/',
     AuthMiddlewares.authenticate,
@@ -15,13 +14,10 @@ router.post(
     FlightController.createFlight
 );
 
-// /api/v1/flights GET (Public - search flights)
 router.get('/', FlightController.getAllFlights);
 
-// /api/v1/flights/:id GET (Public - get single flight)
 router.get('/:id', FlightController.getFlight);
 
-// /api/v1/flights/:id/seats PATCH (Admin only)
 router.patch(
     '/:id/seats',
     AuthMiddlewares.authenticate,

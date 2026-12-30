@@ -5,8 +5,13 @@ const { AuthMiddlewares, BookingMiddlewares, IdempotencyMiddlewares } = require(
 const { Enums } = require('../../utils/common');
 
 const router = express.Router();
+router.use((req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+});
+router.get('/pnr/:pnr', AuthMiddlewares.authenticate, BookingController.getBooking);
+router.get('/:id/ticket', AuthMiddlewares.authenticate, BookingController.ticket);
 
-// /api/v1/bookings POST (Create booking with Auth and Idempotency)
 router.post(
     '/',
     AuthMiddlewares.authenticate,
@@ -15,14 +20,12 @@ router.post(
     BookingController.createBooking
 );
 
-// /api/v1/bookings GET (Get user bookings or all bookings for admin)
 router.get(
     '/',
     AuthMiddlewares.authenticate,
     BookingController.getAllBookings
 );
 
-// /api/v1/bookings/sweep-expired POST (Sweeper endpoint to expire stale reservations)
 router.post(
     '/sweep-expired',
     AuthMiddlewares.authenticate,
@@ -30,21 +33,18 @@ router.post(
     BookingController.expireStaleReservations
 );
 
-// /api/v1/bookings/:id GET (Get single booking details)
 router.get(
     '/:id',
     AuthMiddlewares.authenticate,
     BookingController.getBooking
 );
 
-// /api/v1/bookings/:id/confirm POST (Confirm a PENDING reservation before expiry)
 router.post(
     '/:id/confirm',
     AuthMiddlewares.authenticate,
     BookingController.confirmBooking
 );
 
-// /api/v1/bookings/:id/cancel POST (Cancel booking and restore inventory)
 router.post(
     '/:id/cancel',
     AuthMiddlewares.authenticate,

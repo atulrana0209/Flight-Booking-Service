@@ -6,8 +6,7 @@ const { Enums } = require('../../utils/common');
 
 const router = express.Router();
 
-// /api/v1/cities POST (Admin only)
-router.post('/', 
+router.post('/',
         AuthMiddlewares.authenticate,
         AuthMiddlewares.authorize(Enums.USER_ROLES.ADMIN),
         CityMiddlewares.validateCreateRequest,

@@ -1,6 +1,5 @@
 const { StatusCodes } = require('http-status-codes');
 
-const { Logger } = require('../config');
 const AppError = require('../utils/errors/app-error');
 
 class CrudRepository {
@@ -9,15 +8,12 @@ class CrudRepository {
     }
 
     async create(data) {
-        const response = await this.model.create(data);
-        return response;
+        return this.model.create(data);
     }
 
-    async destroy(data) {
+    async destroy(id) {
         const response = await this.model.destroy({
-            where: {
-                id: data
-            }
+            where: { id }
         });
         if(!response) {
             throw new AppError('Not able to find the resource', StatusCodes.NOT_FOUND);
@@ -25,8 +21,8 @@ class CrudRepository {
         return response;
     }
 
-    async get(data) {
-        const response = await this.model.findByPk(data);
+    async get(id) {
+        const response = await this.model.findByPk(id);
         if(!response) {
             throw new AppError('Not able to find the resource', StatusCodes.NOT_FOUND);
         }
@@ -34,17 +30,13 @@ class CrudRepository {
     }
 
     async getAll() {
-        const response = await this.model.findAll();
-        return response;
+        return this.model.findAll();
     }
 
-    async update(id, data) { // data -> {col: value, ....}
-        const response = await this.model.update(data, {
-            where: {
-                id: id
-            }
+    async update(id, data) {
+        return this.model.update(data, {
+            where: { id }
         });
-        return response;
     }
 }
 

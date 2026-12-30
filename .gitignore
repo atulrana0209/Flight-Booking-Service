@@ -1,7 +1,20 @@
 node_modules/
 .env
-combined.log
-error.log
+.env.*
+!.env.example
+*.log
 coverage/
 .DS_Store
 src/config/config.json
+*.pem
+*.key
+*.sql.gz
+*.dump
+*.sql
+!scripts/fixtures.sql
+!scripts/plans.sql
+
+# Local project notes
+/AGENTS.md
+/PROGRESS.md
+/ROADMAP.md

@@ -4,13 +4,7 @@ const {
 } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class Flight extends Model {
-    /**
-     * Helper method for defining associations.
-     * This method is not a part of Sequelize lifecycle.
-     * The `models/index` file will call this method automatically.
-     */
     static associate(models) {
-      // define association here
       this.belongsTo(models.Airplane, {
         foreignKey: 'airplaneId',
         as: 'airplaneDetail'
@@ -26,7 +20,7 @@ module.exports = (sequelize, DataTypes) => {
       this.hasMany(models.Booking, {
         foreignKey: 'flightId',
         as: 'bookings',
-        onDelete: 'CASCADE'
+        onDelete: 'RESTRICT'
       });
     }
   }
@@ -62,6 +56,7 @@ module.exports = (sequelize, DataTypes) => {
     boardingGate: {
       type: DataTypes.STRING
     },
+    seatCapacity: { type: DataTypes.INTEGER, allowNull: false },
     totalSeats: { // total remaining seats
       type: DataTypes.INTEGER,
       allowNull: false,
@@ -72,6 +67,11 @@ module.exports = (sequelize, DataTypes) => {
   }, {
     sequelize,
     modelName: 'Flight',
+    hooks: {
+      beforeValidate(flight) {
+        if (flight.isNewRecord) flight.seatCapacity = flight.totalSeats;
+      }
+    }
   });
   return Flight;
 };

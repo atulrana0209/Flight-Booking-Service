@@ -40,3 +40,16 @@ describe('Observability & Operational Health Suite', () => {
     expect(res.headers['x-request-id']).toBe(clientCorrelationId);
   });
 });
+
+it('redacts credentials, signatures and passenger details in nested log metadata', () => {
+  const marker = require('node:crypto').randomUUID();
+  const info = Logger.format.transform({
+    level: 'info', message: 'Booking request', requestId: 'visible-id',
+    headers: { authorization: marker, 'x-mock-signature': marker },
+    booking: { passengers: [{ name: marker }], pnr: marker, email: marker, password: marker }
+  });
+  const line = info[Symbol.for('message')];
+  expect(line).toContain('visible-id');
+  expect(line).not.toContain(marker);
+  expect(line.match(/\[REDACTED\]/g)).toHaveLength(6);
+});

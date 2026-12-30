@@ -1,9 +1,11 @@
+const { invalidate } = require('../services/search-cache');
 const { Sequelize } = require('sequelize');
 const { StatusCodes } = require('http-status-codes');
 
 const CrudRepository = require('./crud-repository');
-const { Flight, Airplane, Airport, City } = require('../models');
-const db = require('../models');
+const { Flight, Airplane, Airport, City, Booking } = require('../models');
+const { executeWithRetry } = require('../utils/helpers/transaction-helper');
+const { BOOKING_STATUS } = require('../utils/common/enums');
 const AppError = require('../utils/errors/app-error');
 
 class FlightRepository extends CrudRepository {
@@ -55,48 +57,40 @@ class FlightRepository extends CrudRepository {
             queryOptions.offset = pagination.offset;
         }
 
-        const response = await Flight.findAndCountAll(queryOptions);
-        return response;
+        // Filters target the base table. Each joined relationship is to-one,
+        // and required lookups are backed by non-null foreign keys.
+        const [count, rows] = await Promise.all([
+            Flight.count({ where: filter }),
+            Flight.findAll(queryOptions)
+        ]);
+        return { count, rows };
     }
 
-    async updateRemainingSeats(flightId, seats, dec = true, externalTransaction = null) {
-        const transaction = externalTransaction || await db.sequelize.transaction();
-        try {
-            const flight = await Flight.findByPk(flightId, {
-                transaction,
-                lock: transaction.LOCK.UPDATE
-            });
-
-            if (!flight) {
-                throw new AppError('The flight you requested does not exist', StatusCodes.NOT_FOUND);
-            }
-
-            const seatCount = Number(seats);
-            if (isNaN(seatCount) || seatCount <= 0) {
-                throw new AppError('Invalid seat count requested', StatusCodes.BAD_REQUEST);
-            }
-
-            if (+dec) {
-                if (flight.totalSeats < seatCount) {
-                    throw new AppError('Insufficient seats available on this flight', StatusCodes.BAD_REQUEST);
-                }
-                await flight.decrement('totalSeats', { by: seatCount, transaction });
-            } else {
-                await flight.increment('totalSeats', { by: seatCount, transaction });
-            }
-
-            await flight.reload({ transaction });
-
-            if (!externalTransaction) {
-                await transaction.commit();
-            }
-            return flight;
-        } catch (error) {
-            if (!externalTransaction) {
-                await transaction.rollback();
-            }
-            throw error;
+    async updateRemainingSeats(flightId, seats, dec = true) {
+        if (!Number.isSafeInteger(seats) || seats <= 0 || ![true, false, 1, 0, '1', '0'].includes(dec)) {
+            throw new AppError('Invalid seat adjustment', StatusCodes.BAD_REQUEST);
         }
+        return executeWithRetry(async transaction => {
+            const flight = await Flight.findByPk(flightId, { transaction, lock: transaction.LOCK.UPDATE });
+            if (!flight) throw new AppError('Flight does not exist', StatusCodes.NOT_FOUND);
+
+            const remaining = flight.totalSeats + (Number(dec) ? -seats : seats);
+            if (remaining < 0) {
+                throw new AppError('Insufficient seats available on this flight', StatusCodes.BAD_REQUEST);
+            }
+            if (remaining > flight.totalSeats) {
+                // First consistent read after the flight lock. All allocation writers lock this flight first.
+                const allocated = await Booking.sum('noOfSeats', {
+                    where: { flightId: flight.id, status: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
+                    transaction
+                });
+                if (remaining + Number(allocated) > flight.seatCapacity) {
+                    throw new AppError('Adjustment exceeds unallocated capacity', StatusCodes.BAD_REQUEST);
+                }
+            }
+            transaction.afterCommit(invalidate);
+            return flight.update({ totalSeats: remaining }, { transaction });
+        });
     }
 }
 

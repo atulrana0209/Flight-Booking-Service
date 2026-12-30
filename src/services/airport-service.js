@@ -1,3 +1,4 @@
+const { invalidate } = require('./search-cache');
 const { StatusCodes } = require('http-status-codes');
 
 const { AirportRepository } = require('../repositories');
@@ -46,8 +47,12 @@ async function getAirport(id) {
 async function destroyAirport(id) {
     try {
         const response = await airportRepository.destroy(id);
+        await invalidate();
         return response;
     } catch(error) {
+        if (error.name === 'SequelizeForeignKeyConstraintError') {
+            throw new AppError('Booking history prevents deletion', StatusCodes.CONFLICT);
+        }
         if(error.statusCode == StatusCodes.NOT_FOUND) {
             throw new AppError('The airport you requested to delete is not present', error.statusCode);
         }

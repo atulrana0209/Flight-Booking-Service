@@ -1,7 +1,7 @@
 const { StatusCodes } = require('http-status-codes');
 const { FlightService } = require('../services');
 
-async function createFlight(req, res) {
+async function createFlight(req, res, next) {
     try {
         const flight = await FlightService.createFlight({
             flightNumber: req.body.flightNumber,
@@ -21,17 +21,12 @@ async function createFlight(req, res) {
             data: flight,
             error: {}
         });
-    } catch(error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while creating flight',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+    } catch (error) {
+        return next(error);
     }
 }
 
-async function getAllFlights(req, res) {
+async function getAllFlights(req, res, next) {
     try {
         const flights = await FlightService.getAllFlights(req.query);
         return res.status(StatusCodes.OK).json({
@@ -40,17 +35,12 @@ async function getAllFlights(req, res) {
             data: flights,
             error: {}
         });
-    } catch(error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while fetching flights',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+    } catch (error) {
+        return next(error);
     }
 }
 
-async function getFlight(req, res) {
+async function getFlight(req, res, next) {
     try {
         const flight = await FlightService.getFlight(req.params.id);
         return res.status(StatusCodes.OK).json({
@@ -59,17 +49,12 @@ async function getFlight(req, res) {
             data: flight,
             error: {}
         });
-    } catch(error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while fetching flight',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+    } catch (error) {
+        return next(error);
     }
 }
 
-async function updateSeats(req, res) {
+async function updateSeats(req, res, next) {
     try {
         const response = await FlightService.updateSeats({
             flightId: req.params.id,
@@ -83,13 +68,8 @@ async function updateSeats(req, res) {
             data: response,
             error: {}
         });
-    } catch(error) {
-        return res.status(error.statusCode || StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: error.message || 'Something went wrong while updating seats',
-            data: {},
-            error: { explanation: error.explanation || [error.message] }
-        });
+    } catch (error) {
+        return next(error);
     }
 }
 

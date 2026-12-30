@@ -21,8 +21,7 @@ module.exports = (sequelize, DataTypes) => {
   IdempotencyKey.init({
     key: {
       type: DataTypes.STRING,
-      allowNull: false,
-      unique: true
+      allowNull: false
     },
     userId: {
       type: DataTypes.INTEGER,
@@ -71,6 +70,7 @@ module.exports = (sequelize, DataTypes) => {
     }
   }, {
     sequelize,
+    indexes: [{ name: 'uq_idempotency_user_key', unique: true, fields: ['userId', 'key'] }],
     modelName: 'IdempotencyKey',
   });
 

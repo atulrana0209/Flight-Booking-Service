@@ -14,22 +14,18 @@ function generateJWT(payload) {
     });
 }
 
-async function signup(data) {
+async function signup({ name, email, password }) {
     try {
-        const existingUser = await userRepository.getUserByEmail(data.email);
+        const existingUser = await userRepository.getUserByEmail(email);
         if (existingUser) {
             throw new AppError('User with this email already exists', StatusCodes.BAD_REQUEST);
         }
 
-        const role = data.role && Object.values(Enums.USER_ROLES).includes(data.role)
-            ? data.role
-            : Enums.USER_ROLES.CUSTOMER;
-
         const user = await userRepository.create({
-            name: data.name,
-            email: data.email,
-            password: data.password,
-            role
+            name,
+            email,
+            password,
+            role: Enums.USER_ROLES.CUSTOMER
         });
 
         const token = generateJWT({

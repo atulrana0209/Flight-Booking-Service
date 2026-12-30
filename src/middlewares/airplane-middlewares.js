@@ -1,19 +1,12 @@
-const { StatusCodes } = require('http-status-codes');
-
-const { ErrorResponse } = require('../utils/common');
 const AppError = require('../utils/errors/app-error');
 
 function validateCreateRequest(req, res, next) {
-    if(!req.body.modelNumber) {
-        ErrorResponse.message = 'Something went wrong while creating airplane';
-        ErrorResponse.error = new AppError(['Model Number not found in the oncoming request in the correct form'], StatusCodes.BAD_REQUEST);
-        return res
-                .status(StatusCodes.BAD_REQUEST)
-                .json(ErrorResponse);
+    const { modelNumber, capacity } = req.body;
+    if (typeof modelNumber !== 'string' || !modelNumber.trim() || modelNumber.length > 255 ||
+        !Number.isSafeInteger(capacity) || capacity < 1 || capacity > 1000) {
+        return next(new AppError('Invalid airplane details', 400));
     }
     next();
 }
 
-module.exports = {
-    validateCreateRequest
-}
+module.exports = { validateCreateRequest };

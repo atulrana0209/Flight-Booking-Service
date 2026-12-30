@@ -1,42 +1,20 @@
 const { StatusCodes } = require('http-status-codes');
 const jwt = require('jsonwebtoken');
-const rateLimit = require('express-rate-limit');
+const limiter = require('./rate-limit');
 
 const { ServerConfig } = require('../config');
-const { UserRepository } = require('../repositories');
+const { User } = require('../models');
 const AppError = require('../utils/errors/app-error');
 
-const userRepository = new UserRepository();
 
-const authLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 100, // limit each IP to 100 requests per window
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-        success: false,
-        message: 'Too many authentication attempts. Please try again after 15 minutes.',
-        data: {},
-        error: { explanation: ['Rate limit exceeded on authentication endpoint'] }
-    }
-});
+const authLimiter = limiter('auth', ServerConfig.AUTH_LIMIT, 15 * 60000);
 
 function validateAuthRequest(req, res, next) {
-    if (!req.body.email) {
-        return res.status(StatusCodes.BAD_REQUEST).json({
-            success: false,
-            message: 'Email is required',
-            data: {},
-            error: { explanation: ['Email was not found in the request'] }
-        });
-    }
-    if (!req.body.password) {
-        return res.status(StatusCodes.BAD_REQUEST).json({
-            success: false,
-            message: 'Password is required',
-            data: {},
-            error: { explanation: ['Password was not found in the request'] }
-        });
+    const { email, password, name } = req.body;
+    if (typeof email !== 'string' || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ||
+        typeof password !== 'string' || !password || Buffer.byteLength(password) > 72 ||
+        (req.route.path === '/signup' && (password.length < 8 || typeof name !== 'string' || !name.trim() || name.length > 100))) {
+        return next(new AppError('Invalid email, password or name', StatusCodes.BAD_REQUEST));
     }
     next();
 }
@@ -56,17 +34,18 @@ async function authenticate(req, res, next) {
         const token = authHeader.split(' ')[1];
         let decoded;
         try {
-            decoded = jwt.verify(token, ServerConfig.JWT_SECRET);
+            decoded = jwt.verify(token, ServerConfig.JWT_SECRET, { algorithms: ['HS256'] });
         } catch (jwtError) {
             return res.status(StatusCodes.UNAUTHORIZED).json({
                 success: false,
                 message: 'Invalid or expired token',
                 data: {},
-                error: { explanation: [jwtError.message] }
+                error: { explanation: ['Invalid token'] }
             });
         }
 
-        const user = await userRepository.get(decoded.id);
+        if (!Number.isSafeInteger(decoded.id) || decoded.id <= 0) return next(new AppError('Invalid token', 401));
+        const user = await User.findByPk(decoded.id, { attributes: ['id', 'name', 'email', 'role'] });
         if (!user) {
             return res.status(StatusCodes.UNAUTHORIZED).json({
                 success: false,
@@ -85,12 +64,7 @@ async function authenticate(req, res, next) {
 
         next();
     } catch (error) {
-        return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
-            success: false,
-            message: 'Internal authentication error',
-            data: {},
-            error: { explanation: [error.message] }
-        });
+        return next(error.statusCode === 404 ? new AppError('Invalid token', 401) : error);
     }
 }
 

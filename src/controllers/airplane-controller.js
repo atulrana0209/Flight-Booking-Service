@@ -1,85 +1,44 @@
 const { StatusCodes } = require('http-status-codes');
 
 const { AirplaneService } = require('../services');
-const { SuccessResponse, ErrorResponse } = require('../utils/common');
+const { SuccessResponse } = require('../utils/common');
 
-/**
- * POST : /airplanes 
- * req-body {modelNumber: 'airbus320', capacity: 200}
- */
-async function createAirplane(req, res) {
+async function createAirplane(req, res, next) {
     try {
         const airplane = await AirplaneService.createAirplane({
             modelNumber: req.body.modelNumber,
             capacity: req.body.capacity
         });
-        SuccessResponse.data = airplane;
-        return res
-                .status(StatusCodes.CREATED)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        return res.status(StatusCodes.CREATED).json(SuccessResponse.format(airplane));
+    } catch (error) {
+        return next(error);
     }
 }
 
-
-/**
- * POST : /airplanes
- * req-body {}
- */
-async function getAirplanes(req, res) {
+async function getAirplanes(req, res, next) {
     try {
         const airplanes = await AirplaneService.getAirplanes();
-        SuccessResponse.data = airplanes;
-        return res
-                .status(StatusCodes.OK)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        return res.status(StatusCodes.OK).json(SuccessResponse.format(airplanes));
+    } catch (error) {
+        return next(error);
     }
 }
 
-/**
- * POST : /airplanes/:id 
- * req-body {}
- */
-async function getAirplane(req, res) {
+async function getAirplane(req, res, next) {
     try {
-        const airplanes = await AirplaneService.getAirplane(req.params.id);
-        SuccessResponse.data = airplanes;
-        return res
-                .status(StatusCodes.OK)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        const airplane = await AirplaneService.getAirplane(req.params.id);
+        return res.status(StatusCodes.OK).json(SuccessResponse.format(airplane));
+    } catch (error) {
+        return next(error);
     }
 }
 
-/**
- * DELETE : /airplanes/:id
- * req-body {}
- */
-async function destroyAirplane(req, res) {
+async function destroyAirplane(req, res, next) {
     try {
-        const airplanes = await AirplaneService.destroyAirplane(req.params.id);
-        SuccessResponse.data = airplanes;
-        return res
-                .status(StatusCodes.OK)
-                .json(SuccessResponse);
-    } catch(error) {
-        ErrorResponse.error = error;
-        return res
-                .status(error.statusCode)
-                .json(ErrorResponse);
+        const result = await AirplaneService.destroyAirplane(req.params.id);
+        return res.status(StatusCodes.OK).json(SuccessResponse.format(result));
+    } catch (error) {
+        return next(error);
     }
 }
 
